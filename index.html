@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thickener Tanks Viewer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#14171c;--panel:#1d2229;--line:#2c333d;--text:#e6e9ee;--mute:#98a2b1;--acc:#3aa0ff;--cut:#e8503a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+#app{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#bar{position:fixed;top:0;left:0;right:0;display:flex;gap:6px;align-items:center;padding:8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left));background:rgba(20,23,28,.92);border-bottom:1px solid var(--line);z-index:5;flex-wrap:wrap}
+#bar .title{font-weight:600;margin-right:6px}
+button,select,input{font:inherit;color:var(--text)}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);border-color:var(--acc);color:#04121f;font-weight:600}
+button.cut.on{background:var(--cut);border-color:var(--cut);color:#fff}
+#side{position:fixed;top:52px;right:0;bottom:0;width:300px;max-width:88vw;background:rgba(29,34,41,.96);border-left:1px solid var(--line);padding:10px 12px;overflow:auto;z-index:4;transition:transform .2s}
+#side.hide{transform:translateX(105%)}
+#side h3{margin:14px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+#side h3:first-child{margin-top:2px}
+label.row{display:flex;gap:8px;align-items:center;padding:2px 0;cursor:pointer}
+.sw{width:12px;height:12px;border-radius:3px;border:1px solid #0006}
+.small{color:var(--mute);font-size:12px}
+input[type=number],input[type=text]{background:#12161b;border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%}
+input[type=range]{width:100%}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#readout{position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:calc(10px + env(safe-area-inset-bottom));background:rgba(20,23,28,.94);border:1px solid var(--line);border-radius:10px;padding:8px 12px;z-index:5;max-width:calc(100vw - 20px);font-variant-numeric:tabular-nums}
+#readout .big{font-size:17px;font-weight:600}
+#readout .tag{color:var(--acc);font-size:12px}
+#hint{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:var(--cut);color:#fff;padding:6px 14px;border-radius:20px;z-index:6;display:none;max-width:92vw;text-align:center}
+#snaplbl{position:fixed;pointer-events:none;background:#000c;color:#ffd24a;padding:1px 6px;border-radius:4px;font-size:12px;display:none;z-index:7}
+#fab{display:none}
+@media (max-width:760px){#fab{display:inline-block}#side{width:84vw}.title{display:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="bar">
+  <span class="title" id="ttl">Thickener Tanks</span>
+  <button id="b3d" class="on">3D</button>
+  <button id="bplan">Plan</button>
+  <button id="bfit">Fit</button>
+  <button id="bsnap" class="on">Snap</button>
+  <button id="bsec" class="cut">Section</button>
+  <button id="bgps">My location</button>
+  <button id="fab">Panel</button>
+</div>
+<div id="hint"></div>
+<div id="snaplbl"></div>
+<div id="readout">
+  <div class="big" id="ro">E –  N –  Z –</div>
+  <div class="small" id="ro2">Click any point of the model for E, N, Z. Second click = distance.</div>
+  <div style="margin-top:6px;display:flex;gap:6px"><button id="bcopy">Copy E,N,Z</button><button id="bclear">Clear</button></div>
+</div>
+<div id="side">
+  <h3>Tanks</h3><div id="tanks"></div>
+  <h3>Layers</h3><div id="layers"></div>
+  <h3>Display</h3>
+  <label class="row"><input type="checkbox" id="ortho"> Orthographic camera</label>
+  <div class="small">Vertical exaggeration: <span id="vev">1.0</span>×</div>
+  <input type="range" id="vex" min="1" max="5" step="0.5" value="1">
+  <label class="row"><input type="checkbox" id="lvlOn"> Cut at level (Z)</label>
+  <div class="small">Z = <span id="lvv">+1.00</span> m</div>
+  <input type="range" id="lvl" min="-3" max="8" step="0.05" value="1">
+  <h3>Section</h3>
+  <div class="small">Press <b>Section</b>, then click two points (plan or 3D) – or use a preset. In the section view click anywhere on the cut: you get E, N, Z on the cut plane. Corners of the cut outline snap.</div>
+  <div class="grid2" style="margin-top:6px">
+    <select id="pTank"></select>
+    <select id="pKind"><option value="axis">Bridge axis</option><option value="cross">Cross (⟂ axis)</option><option value="ew">East–West</option><option value="ns">North–South</option></select>
+  </div>
+  <button id="bpreset" style="width:100%;margin-top:6px">Make this section</button>
+  <div class="small" style="margin-top:8px">Depth looking in: <span id="dpv">8</span> m</div>
+  <input type="range" id="dep" min="0.2" max="40" step="0.2" value="8">
+  <div class="grid2" style="margin-top:6px"><button id="bflip">Flip side</button><button id="bexit">Exit section</button></div>
+  <div class="small" id="secinfo" style="margin-top:6px"></div>
+  <h3>My location</h3>
+  <label class="row"><input type="checkbox" id="follow"> Follow me</label>
+  <div class="small" id="gpsinfo">GPS off</div>
+  <h3>Go to point</h3>
+  <div class="grid2"><input type="number" id="gE" placeholder="E"><input type="number" id="gN" placeholder="N"></div>
+  <button id="bgo" style="width:100%;margin-top:6px">Go</button>
+  <h3>Info</h3>
+  <div class="small" id="info"></div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { llToUTM } from './utm.js';
+
+const $ = id => document.getElementById(id);
+const app = $('app');
+
+// ------------------------------------------------------------------ load model
+const model = await (await fetch('model.json')).json();
+$('ttl').textContent = model.title;
+const O = model.origin;                          // three-world origin = tank 1 centre (E,N)
+const w2en = p => ({ E: p.x + O.E, N: -p.z + O.N, Z: p.y });          // three world -> E,N,Z
+const en2w = (E, N, Z) => new THREE.Vector3(E - O.E, Z, -(N - O.N));  // E,N,Z -> three world
+
+const b64 = (s, T) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); };
+
+// ------------------------------------------------------------------ renderer / scene / cameras
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+app.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14171c);
+const world = new THREE.Group(); scene.add(world);            // scaled in Y by vertical exaggeration
+scene.add(new THREE.HemisphereLight(0xffffff, 0x555a66, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-60, 120, 40); scene.add(sun);
+const persp = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
+const orth = new THREE.OrthographicCamera(-50, 50, 50, -50, -3000, 3000);
+let cam = persp;
+const controls = new OrbitControls(cam, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
+controls.maxPolarAngle = Math.PI;
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h);
+  persp.aspect = w / h; persp.updateProjectionMatrix();
+  const hh = orth.top, a = w / h; orth.left = -hh * a; orth.right = hh * a; orth.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// ------------------------------------------------------------------ clipping
+const clipPlanes = [];                                   // active planes (section near/far, level)
+const secNear = new THREE.Plane(), secFar = new THREE.Plane(), lvlPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1);
+function refreshClip() {
+  clipPlanes.length = 0;
+  if (sec.active) { clipPlanes.push(secNear); if (sec.depth > 0) clipPlanes.push(secFar); }
+  if ($('lvlOn').checked) clipPlanes.push(lvlPlane);
+  for (const m of mats) m.clippingPlanes = clipPlanes;
+}
+
+// ------------------------------------------------------------------ build tanks
+const mats = [];
+const layers = new Map();                                // layer -> {color, meshes[], on}
+const frontMeshes = [];
+const tankGroups = [];
+const varGeo = {};                                       // variant -> [{geo, el, edges:{verts,segs}}]
+function mkVariant(key) {
+  return model.variants[key].map(el => {
+    const g = new THREE.BufferGeometry();
+    const v = b64(el.v, Float32Array), idx = b64(el.i, Uint32Array);
+    const p = new Float32Array(v.length);                // design (x,y,z up) -> three (x, z, -y)
+    for (let i = 0; i < v.length; i += 3) { p[i] = v[i]; p[i + 1] = v[i + 2]; p[i + 2] = -v[i + 1]; }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals();
+    // feature edges (for snapping + outline)
+    const eg = new THREE.EdgesGeometry(g, 25);
+    return { geo: g, el, edges: eg.getAttribute('position').array };
+  });
+}
+for (const k of Object.keys(model.variants)) varGeo[k] = mkVariant(k);
+
+const cutMat = new THREE.MeshBasicMaterial({ color: 0xe8503a, side: THREE.BackSide });
+mats.push(cutMat);
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 });
+mats.push(edgeMat);
+
+model.tanks.forEach((t, ti) => {
+  const grp = new THREE.Group();
+  const c = en2w(t.E, t.N, 0);
+  grp.position.copy(c); grp.rotation.y = THREE.MathUtils.degToRad(t.rot);
+  grp.userData.tank = ti;
+  for (const it of varGeo[String(t.h)]) {
+    const colr = it.el.c;
+    const m = new THREE.MeshStandardMaterial({ color: colr, roughness: 0.85, metalness: 0.05, side: THREE.FrontSide });
+    mats.push(m);
+    const mesh = new THREE.Mesh(it.geo, m); mesh.userData.layer = it.el.l; mesh.userData.name = it.el.n; mesh.userData.tank = ti;
+    const back = new THREE.Mesh(it.geo, cutMat); back.userData.layer = it.el.l; back.userData.tank = ti;
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(it.edges, 3)), edgeMat);
+    lines.userData.layer = it.el.l; lines.userData.tank = ti;
+    grp.add(mesh, back, lines);
+    frontMeshes.push(mesh);
+    if (!layers.has(it.el.l)) layers.set(it.el.l, { color: colr, objs: [] });
+    layers.get(it.el.l).objs.push(mesh, back, lines);
+  }
+  // tank label
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#000a'; cx.fillRect(0, 0, 256, 64); cx.fillStyle = '#fff'; cx.font = 'bold 34px sans-serif'; cx.textAlign = 'center'; cx.fillText(t.name, 128, 44);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false })); sp.scale.set(14, 3.5, 1); sp.position.set(0, 9, 0);
+  sp.userData.tank = ti; sp.userData.label = true; grp.add(sp);
+  world.add(grp); tankGroups.push(grp);
+});
+refreshClip();
+
+// ground grid (50 m) just under the lowest concrete
+const grid = new THREE.GridHelper(400, 80, 0x3a4350, 0x262c35); grid.position.set(35, -2.6, -10); scene.add(grid);
+
+// ------------------------------------------------------------------ side panel
+function sw(c) { return '#' + c.toString(16).padStart(6, '0'); }
+$('tanks').innerHTML = model.tanks.map((t, i) => `<label class="row"><input type="checkbox" data-t="${i}" checked> ${t.name} <span class="small">E ${t.E.toFixed(1)} N ${t.N.toFixed(1)}</span></label>`).join('');
+$('layers').innerHTML = [...layers.keys()].map(l => `<label class="row"><input type="checkbox" data-l="${l}" checked><span class="sw" style="background:${sw(layers.get(l).color)}"></span>${l}</label>`).join('');
+$('pTank').innerHTML = model.tanks.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
+$('info').textContent = `${model.datum}. ${model.team}. Coordinates: WGS84 / UTM 35N (EPSG:${model.epsg}).`;
+function applyVis() {
+  const tOn = [...document.querySelectorAll('[data-t]')].map(c => c.checked);
+  const lOn = {}; document.querySelectorAll('[data-l]').forEach(c => lOn[c.dataset.l] = c.checked);
+  tankGroups.forEach((g, i) => { g.visible = tOn[i]; });
+  for (const [l, v] of layers) for (const o of v.objs) o.visible = lOn[l];
+}
+document.querySelectorAll('[data-t],[data-l]').forEach(c => c.addEventListener('change', applyVis));
+$('fab').onclick = () => $('side').classList.toggle('hide');
+
+// ------------------------------------------------------------------ snap candidates (world, true scale)
+tankGroups.forEach(g => g.updateMatrixWorld(true));
+const snap = { pts: [], segs: [], cells: new Map(), cell: 2.0 };
+(function buildSnap() {
+  const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  const seen = new Set();
+  const key = p => Math.round(p.x * 500) + ',' + Math.round(p.y * 500) + ',' + Math.round(p.z * 500);
+  tankGroups.forEach((g, ti) => {
+    for (const ch of g.children) {
+      if (!ch.isLineSegments) continue;
+      const arr = ch.geometry.getAttribute('position').array;
+      for (let i = 0; i < arr.length; i += 6) {
+        a.set(arr[i], arr[i + 1], arr[i + 2]).applyMatrix4(g.matrixWorld);
+        b.set(arr[i + 3], arr[i + 4], arr[i + 5]).applyMatrix4(g.matrixWorld);
+        for (const p of [a, b]) { const k = key(p); if (!seen.has(k)) { seen.add(k); snap.pts.push({ x: p.x, y: p.y, z: p.z, t: 'Corner', tank: ti, layer: ch.userData.layer }); } }
+        snap.segs.push({ ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, tank: ti, layer: ch.userData.layer });
+      }
+    }
+    // centre points on the tank axis at key levels
+    for (const z of model.centreLevels) snap.pts.push({ x: g.position.x, y: z, z: g.position.z, t: 'Centre', tank: ti, layer: '' });
+  });
+  const cs = snap.cell, cellOf = (x, z) => Math.floor(x / cs) + '|' + Math.floor(z / cs);
+  snap.cellOf = cellOf;
+  snap.pts.forEach((p, i) => { const k = cellOf(p.x, p.z); (snap.cells.get('p' + k) || snap.cells.set('p' + k, []).get('p' + k)).push(i); });
+  snap.segs.forEach((s, i) => {                                    // register by both ends and by sampled mid points
+    const L = Math.hypot(s.bx - s.ax, s.bz - s.az), n = Math.max(1, Math.ceil(L / cs));
+    const done = new Set();
+    for (let j = 0; j <= n; j++) { const t = j / n, k = 's' + cellOf(s.ax + (s.bx - s.ax) * t, s.az + (s.bz - s.az) * t); if (!done.has(k)) { done.add(k); (snap.cells.get(k) || snap.cells.set(k, []).get(k)).push(i); } }
+  });
+})();
+
+function worldPerPx(dist) {
+  const h = renderer.domElement.clientHeight || innerHeight;
+  if (cam === orth) return (orth.top - orth.bottom) / orth.zoom / h;
+  return 2 * dist * Math.tan(THREE.MathUtils.degToRad(persp.fov / 2)) / h;
+}
+
+function nearSnap(P, tolPx, dist) {
+  // P true-scale world point. returns {x,y,z,t} or null
+  const tol = tolPx * worldPerPx(dist), cs = snap.cell, r = Math.ceil(tol / cs);
+  const cx = Math.floor(P.x / cs), cz = Math.floor(P.z / cs);
+  let bestC = null, dC = tol, bestM = null, dM = tol * 0.9, bestE = null, dE = tol * 0.7;
+  const segSeen = new Set();
+  for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+    const k = (cx + i) + '|' + (cz + j);
+    const pl = snap.cells.get('p' + k);
+    if (pl) for (const id of pl) { const p = snap.pts[id]; const d = Math.hypot(p.x - P.x, p.y - P.y, p.z - P.z); if (d < dC) { dC = d; bestC = p; } }
+    const sl = snap.cells.get('s' + k);
+    if (sl) for (const id of sl) {
+      if (segSeen.has(id)) continue; segSeen.add(id);
+      const s = snap.segs[id], ex = s.bx - s.ax, ey = s.by - s.ay, ez = s.bz - s.az, L2 = ex * ex + ey * ey + ez * ez;
+      if (L2 < 1e-12) continue;
+      let t = ((P.x - s.ax) * ex + (P.y - s.ay) * ey + (P.z - s.az) * ez) / L2; t = Math.max(0, Math.min(1, t));
+      const qx = s.ax + ex * t, qy = s.ay + ey * t, qz = s.az + ez * t;
+      const d = Math.hypot(qx - P.x, qy - P.y, qz - P.z);
+      const mx = s.ax + ex * .5, my = s.ay + ey * .5, mz = s.az + ez * .5, dm = Math.hypot(mx - P.x, my - P.y, mz - P.z);
+      if (Math.sqrt(L2) > 0.4 && dm < dM) { dM = dm; bestM = { x: mx, y: my, z: mz, t: 'Midpoint' }; }
+      if (d < dE) { dE = d; bestE = { x: qx, y: qy, z: qz, t: 'On edge' }; }
+    }
+  }
+  return bestC || bestM || bestE;
+}
+
+// ------------------------------------------------------------------ picking
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let snapOn = true;
+const exag = () => world.scale.y;
+function unscale(p) { return new THREE.Vector3(p.x, p.y / exag(), p.z); }
+
+function pickAt(clientX, clientY) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, cam);
+  let P = null, d = 100;
+  if (sec.active) {                                   // section view: intersect the cut plane itself
+    const pl = new THREE.Plane(secNear.normal.clone(), secNear.constant);          // in scaled world
+    const hit = new THREE.Vector3();
+    if (ray.ray.intersectPlane(pl, hit)) { P = unscale(hit); d = ray.ray.origin.distanceTo(hit); }
+  } else {
+    const hits = ray.intersectObjects(frontMeshes.filter(m => m.visible && m.parent.visible), false);
+    for (const h of hits) {
+      if (clipPlanes.some(pl => pl.distanceToPoint(h.point) < -1e-4)) continue;
+      P = unscale(h.point); d = h.distance; break;
+    }
+    if (!P) { const gp = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(); if (ray.ray.intersectPlane(gp, hit)) { P = unscale(hit); d = ray.ray.origin.distanceTo(hit); P.y = 0; P.hit = 'ground'; } }
+  }
+  if (!P) return null;
+  let sn = null;
+  if (snapOn) {
+    sn = sec.active ? nearSection(P, d) : nearSnap(P, 14, d);
+    if (sn && clipPlanes.some(pl => pl !== lvlPlane && pl.distanceToPoint(new THREE.Vector3(sn.x, sn.y * exag(), sn.z)) < -0.02)) sn = null;
+  }
+  return { P: sn ? new THREE.Vector3(sn.x, sn.y, sn.z) : P, snap: sn, ground: P.hit === 'ground' && !sn };
+}
+
+// ------------------------------------------------------------------ marker + readout
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.75, 4), new THREE.MeshBasicMaterial({ color: 0xffd24a, depthTest: false, side: THREE.DoubleSide }));
+marker.renderOrder = 10; marker.visible = false; scene.add(marker);
+const pins = new THREE.Group(); scene.add(pins);
+function pinMat(c) { return new THREE.MeshBasicMaterial({ color: c, depthTest: false }); }
+let picks = [];
+function fmt(p) { return `E ${(p.x + O.E).toFixed(3)}  N ${(-p.z + O.N).toFixed(3)}  Z ${p.y.toFixed(3)}`; }
+function setMarker(P, orientToCam = true) {
+  marker.position.set(P.x, P.y * exag(), P.z);
+  const s = worldPerPx(cam.position.distanceTo(marker.position)) * 12; marker.scale.setScalar(s);
+  marker.quaternion.copy(cam.quaternion); marker.visible = true;
+}
+function addPin(P, col) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), pinMat(col)); m.userData.base = P.clone(); m.renderOrder = 11; pins.add(m); return m;
+}
+function updatePins() {
+  pins.children.forEach(m => { m.position.set(m.userData.base.x, m.userData.base.y * exag(), m.userData.base.z); m.scale.setScalar(worldPerPx(cam.position.distanceTo(m.position)) * 6); });
+}
+function showReadout() {
+  const L = picks[picks.length - 1];
+  if (!L) { $('ro').textContent = 'E –  N –  Z –'; $('ro2').textContent = 'Click any point of the model for E, N, Z. Second click = distance.'; return; }
+  $('ro').textContent = fmt(L.P);
+  let t = L.snap ? `Snap: ${L.snap.t}` : (L.ground ? 'On ground plane (Z=0) – no model here' : 'Surface point');
+  if (picks.length >= 2) {
+    const A = picks[picks.length - 2].P, B = L.P, dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, h = Math.hypot(dx, dz), d3 = Math.hypot(dx, dy, dz);
+    t += ` · ΔE ${dx.toFixed(3)} ΔN ${(-dz).toFixed(3)} ΔZ ${dy.toFixed(3)} · horiz ${h.toFixed(3)} m · 3D ${d3.toFixed(3)} m`;
+  }
+  $('ro2').textContent = t;
+}
+$('bclear').onclick = () => { picks = []; pins.clear(); showReadout(); };
+$('bcopy').onclick = async () => {
+  const L = picks[picks.length - 1]; if (!L) return;
+  const txt = `${(L.P.x + O.E).toFixed(3)},${(-L.P.z + O.N).toFixed(3)},${L.P.y.toFixed(3)}`;
+  try { await navigator.clipboard.writeText(txt); $('bcopy').textContent = 'Copied'; setTimeout(() => $('bcopy').textContent = 'Copy E,N,Z', 1200); } catch (e) { prompt('E,N,Z', txt); }
+};
+
+// ------------------------------------------------------------------ section
+const sec = { active: false, mode: 'idle', A: null, B: null, depth: 8, flip: false, snapPts: [], line: null };
+const hint = t => { $('hint').style.display = t ? 'block' : 'none'; $('hint').textContent = t || ''; };
+function setSecButton() { $('bsec').classList.toggle('on', sec.active || sec.mode !== 'idle'); }
+function startSection() {
+  exitSection(false);
+  sec.mode = 'pick1'; setSecButton(); hint('Section: click the 1st point of the section line');
+}
+function makeSection(A, B) {                                // A,B true-scale world points (x,z used)
+  sec.A = A.clone(); sec.B = B.clone();
+  const dx = B.x - A.x, dz = B.z - A.z, L = Math.hypot(dx, dz);
+  if (L < 0.5) { hint('Points too close – try again'); sec.mode = 'pick1'; return; }
+  sec.dir = new THREE.Vector3(dx / L, 0, dz / L); sec.L = L;
+  sec.active = true; sec.mode = 'active'; hint(null);
+  placeSection(); setSecButton();
+}
+function placeSection() {
+  const d = sec.dir; let n = new THREE.Vector3(-d.z, 0, d.x); if (sec.flip) n.negate();      // viewer looks along +n
+  sec.n = n;
+  const M = new THREE.Vector3((sec.A.x + sec.B.x) / 2, 0, (sec.A.z + sec.B.z) / 2);
+  secNear.setFromNormalAndCoplanarPoint(n, new THREE.Vector3(sec.A.x, 0, sec.A.z));        // keep side +n (the far side)
+  const far = n.clone().negate(); secFar.setFromNormalAndCoplanarPoint(far, new THREE.Vector3(sec.A.x + n.x * sec.depth, 0, sec.A.z + n.z * sec.depth));
+  refreshClip();
+  // camera: ortho looking along +n
+  useOrtho(true);
+  const c = new THREE.Vector3(M.x, 2.5 * exag(), M.z);
+  const span = Math.max(sec.L + 6, 14), aspect = innerWidth / innerHeight;
+  orth.top = Math.max(span / aspect, 12) / 2; orth.bottom = -orth.top; orth.left = -orth.top * aspect; orth.right = orth.top * aspect; orth.zoom = 1; orth.updateProjectionMatrix();
+  cam.position.copy(c).addScaledVector(n, -150); cam.up.set(0, 1, 0);
+  controls.target.copy(c); controls.enableRotate = false; cam.lookAt(c); controls.update();
+  if (sec.line) { scene.remove(sec.line); }
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(sec.A.x, 9, sec.A.z), new THREE.Vector3(sec.B.x, 9, sec.B.z)]);
+  sec.line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe8503a })); scene.add(sec.line);
+  computeSectionSnap();
+  const a = { E: sec.A.x + O.E, N: -sec.A.z + O.N }, b = { E: sec.B.x + O.E, N: -sec.B.z + O.N };
+  $('secinfo').textContent = `A: E ${a.E.toFixed(2)} N ${a.N.toFixed(2)}  →  B: E ${b.E.toFixed(2)} N ${b.N.toFixed(2)}  (L = ${sec.L.toFixed(2)} m). Viewing toward ${sec.flip ? 'the other side' : 'the left of A→B'}.`;
+  hint(null);
+}
+function computeSectionSnap() {
+  // intersections of every visible feature edge with the cut plane -> corners of the cut outline
+  sec.snapPts = []; const n = sec.n, c = secNear.constant;
+  for (const s of snap.segs) {
+    if (!tankGroups[s.tank].visible) continue;
+    const da = n.x * s.ax + n.z * s.az + c, db = n.x * s.bx + n.z * s.bz + c;
+    if ((da > 0 && db > 0) || (da < 0 && db < 0) || da === db) continue;
+    const t = da / (da - db), x = s.ax + (s.bx - s.ax) * t, z = s.az + (s.bz - s.az) * t;
+    // limit to the drawn section line extent
+    const u = (x - sec.A.x) * sec.dir.x + (z - sec.A.z) * sec.dir.z; if (u < -0.5 || u > sec.L + 0.5) continue;
+    sec.snapPts.push({ x, y: s.ay + (s.by - s.ay) * t, z, t: 'Corner (cut)' });
+  }
+  sec.cell = new Map();
+  sec.snapPts.forEach((p, i) => { const k = Math.floor(((p.x - sec.A.x) * sec.dir.x + (p.z - sec.A.z) * sec.dir.z) / 1.5) + '|' + Math.floor(p.y / 1.5); (sec.cell.get(k) || sec.cell.set(k, []).get(k)).push(i); });
+}
+function nearSection(P, dist) {
+  const tol = 16 * worldPerPx(dist); let best = null, bd = tol;
+  for (const p of sec.snapPts) { const d = Math.hypot(p.x - P.x, p.y - P.y, p.z - P.z); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function exitSection(restore = true) {
+  sec.active = false; sec.mode = 'idle'; hint(null);
+  if (sec.line) { scene.remove(sec.line); sec.line = null; }
+  controls.enableRotate = true; refreshClip(); setSecButton(); $('secinfo').textContent = '';
+  if (restore) { setView3D(); }
+}
+$('bsec').onclick = () => { if (sec.active || sec.mode !== 'idle') exitSection(); else startSection(); };
+$('bexit').onclick = () => exitSection();
+$('bflip').onclick = () => { if (sec.active) { sec.flip = !sec.flip; placeSection(); } };
+$('dep').oninput = e => { sec.depth = +e.target.value; $('dpv').textContent = sec.depth; if (sec.active) placeSection(); };
+$('bpreset').onclick = () => {
+  const t = model.tanks[+$('pTank').value], kind = $('pKind').value;
+  const psi = (315 + t.rot) * Math.PI / 180;                     // bridge axis azimuth (math angle, E=0 CCW)
+  let ang = psi; if (kind === 'cross') ang = psi + Math.PI / 2; if (kind === 'ew') ang = 0; if (kind === 'ns') ang = Math.PI / 2;
+  const L = 17, c = en2w(t.E, t.N, 0);
+  const dE = Math.cos(ang), dN = Math.sin(ang);
+  const A = new THREE.Vector3(c.x - dE * L, 0, c.z + dN * L), B = new THREE.Vector3(c.x + dE * L, 0, c.z - dN * L);
+  sec.flip = false; exitSection(false); makeSection(A, B);
+};
+
+// ------------------------------------------------------------------ views
+function useOrtho(on) {
+  const p = cam.position.clone(), tg = controls.target.clone();
+  cam = on ? orth : persp;
+  controls.object = cam; cam.position.copy(p); cam.up.set(0, 1, 0);
+  controls.target.copy(tg); controls.update();
+  $('ortho').checked = on && !sec.active ? true : $('ortho').checked;
+}
+function bbox() {
+  const b = new THREE.Box3();
+  tankGroups.forEach(g => { if (g.visible) b.expandByObject(g); });
+  return b.isEmpty() ? new THREE.Box3(new THREE.Vector3(-30, -3, -30), new THREE.Vector3(30, 8, 30)) : b;
+}
+function fit(top = false) {
+  const b = bbox(), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), R = Math.max(s.x, s.z) * 0.6 + 10;
+  controls.enableRotate = !top;
+  if (top) {
+    useOrtho(true);
+    const a = innerWidth / innerHeight; orth.top = R / Math.min(1, a) * (a < 1 ? 1 : 1) ; orth.top = Math.max(R, R / a); orth.bottom = -orth.top; orth.left = -orth.top * a; orth.right = orth.top * a; orth.zoom = 1; orth.updateProjectionMatrix();
+    cam.position.set(c.x, 500, c.z + 0.001); cam.up.set(0, 0, -1); controls.target.set(c.x, 0, c.z); cam.lookAt(controls.target);
+  } else {
+    if (!$('ortho').checked) { cam = persp; controls.object = cam; }
+    cam.up.set(0, 1, 0);
+    const d = R * 2.2; cam.position.set(c.x + d * .6, d * .7, c.z + d * .8); controls.target.copy(c);
+    if (cam === orth) { orth.top = R; orth.bottom = -R; const a = innerWidth / innerHeight; orth.left = -R * a; orth.right = R * a; orth.zoom = 1; orth.updateProjectionMatrix(); }
+  }
+  controls.update();
+}
+function setView3D() { $('b3d').classList.add('on'); $('bplan').classList.remove('on'); controls.enableRotate = true; if (!$('ortho').checked) { cam = persp; controls.object = cam; } fit(false); }
+$('b3d').onclick = () => { if (sec.active) exitSection(false); setView3D(); };
+$('bplan').onclick = () => { if (sec.active) exitSection(false); $('b3d').classList.remove('on'); $('bplan').classList.add('on'); fit(true); };
+$('bfit').onclick = () => { if (sec.active) placeSection(); else fit($('bplan').classList.contains('on')); };
+$('ortho').onchange = e => { useOrtho(e.target.checked); if (e.target.checked && !sec.active) { const b = bbox(); const R = b.getSize(new THREE.Vector3()).length() * 0.35; const a = innerWidth / innerHeight; orth.top = R; orth.bottom = -R; orth.left = -R * a; orth.right = R * a; orth.zoom = 1; orth.updateProjectionMatrix(); } };
+$('vex').oninput = e => { world.scale.y = +e.target.value; $('vev').textContent = (+e.target.value).toFixed(1); lvlPlane.constant = +$('lvl').value * exag(); if (sec.active) placeSection(); updatePins(); };
+function setLvl() { const z = +$('lvl').value; $('lvv').textContent = (z >= 0 ? '+' : '') + z.toFixed(2); lvlPlane.constant = z * exag(); refreshClip(); }
+$('lvl').oninput = setLvl; $('lvlOn').onchange = setLvl;
+$('bsnap').onclick = () => { snapOn = !snapOn; $('bsnap').classList.toggle('on', snapOn); if (!snapOn) { marker.visible = false; $('snaplbl').style.display = 'none'; } };
+
+// ------------------------------------------------------------------ pointer handling
+let down = null;
+const el = renderer.domElement;
+el.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+el.addEventListener('pointermove', e => {
+  if (e.buttons) { $('snaplbl').style.display = 'none'; return; }
+  const r = pickAt(e.clientX, e.clientY);
+  const lb = $('snaplbl');
+  if (r && r.snap) { setMarker(r.P); lb.style.display = 'block'; lb.style.left = (e.clientX + 14) + 'px'; lb.style.top = (e.clientY + 14) + 'px'; lb.textContent = r.snap.t; }
+  else { marker.visible = false; lb.style.display = 'none'; }
+});
+el.addEventListener('pointerup', e => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
+  if (moved > 6) return;
+  const r = pickAt(e.clientX, e.clientY); if (!r) return;
+  if (sec.mode === 'pick1') { sec.p1 = r.P.clone(); sec.mode = 'pick2'; hint('Section: click the 2nd point'); addPinTemp(r.P); return; }
+  if (sec.mode === 'pick2') { clearTemp(); makeSection(sec.p1, r.P); return; }
+  picks.push(r); if (picks.length > 2) { picks.shift(); pins.children.slice(0, pins.children.length - 1).forEach(m => pins.remove(m)); }
+  addPin(r.P, picks.length === 1 ? 0x3aa0ff : 0xffd24a); updatePins(); showReadout();
+});
+let temp = null;
+function addPinTemp(P) { temp = addPin(P, 0xe8503a); updatePins(); }
+function clearTemp() { if (temp) { pins.remove(temp); temp = null; } }
+
+// ------------------------------------------------------------------ my location
+let watch = null, gpsMarker = null, gpsRing = null, lastFix = null;
+function ensureGps() {
+  if (gpsMarker) return;
+  gpsMarker = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.4, 16), new THREE.MeshBasicMaterial({ color: 0x00e676, depthTest: false })); gpsMarker.rotation.x = Math.PI; gpsMarker.renderOrder = 12;
+  gpsRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 48), new THREE.MeshBasicMaterial({ color: 0x00e676, transparent: true, opacity: .5, side: THREE.DoubleSide, depthTest: false })); gpsRing.rotation.x = -Math.PI / 2; gpsRing.renderOrder = 12;
+  scene.add(gpsMarker, gpsRing);
+}
+$('bgps').onclick = () => {
+  if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; $('bgps').classList.remove('on'); $('gpsinfo').textContent = 'GPS off'; if (gpsMarker) { gpsMarker.visible = gpsRing.visible = false; } return; }
+  if (!navigator.geolocation) { $('gpsinfo').textContent = 'Geolocation not supported'; return; }
+  ensureGps(); $('bgps').classList.add('on'); $('gpsinfo').textContent = 'Waiting for GPS…';
+  watch = navigator.geolocation.watchPosition(pos => {
+    const u = llToUTM(pos.coords.latitude, pos.coords.longitude, 35);
+    lastFix = u; const p = en2w(u.E, u.N, 0);
+    const dmin = Math.min(...model.tanks.map(t => Math.hypot(t.E - u.E, t.N - u.N)));
+    gpsMarker.visible = gpsRing.visible = true;
+    const y = 8 * exag(); gpsMarker.position.set(p.x, y, p.z); gpsRing.position.set(p.x, 0.1, p.z);
+    const acc = Math.max(pos.coords.accuracy || 5, 1); gpsRing.scale.setScalar(acc);
+    $('gpsinfo').innerHTML = `E ${u.E.toFixed(2)}  N ${u.N.toFixed(2)}<br>±${acc.toFixed(0)} m · ${dmin < 1500 ? 'nearest tank centre ' + dmin.toFixed(1) + ' m' : 'far from site (' + (dmin / 1000).toFixed(1) + ' km)'}`;
+    if ($('follow').checked) { const d = cam.position.clone().sub(controls.target); controls.target.set(p.x, 0, p.z); cam.position.copy(controls.target).add(d); controls.update(); }
+  }, err => { $('gpsinfo').textContent = 'GPS error: ' + err.message; }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+};
+$('bgo').onclick = () => {
+  const E = parseFloat($('gE').value), N = parseFloat($('gN').value); if (!isFinite(E) || !isFinite(N)) return;
+  const p = en2w(E, N, 0); const d = cam.position.clone().sub(controls.target);
+  if (d.length() > 120 || d.length() < 8) d.set(30, 30, 40);
+  controls.target.set(p.x, 0, p.z); cam.position.copy(controls.target).add(d); controls.update();
+  const P = new THREE.Vector3(p.x, 0, p.z); picks.push({ P, snap: null, ground: true }); addPin(P, 0xff5ea8); updatePins(); showReadout();
+};
+
+// ------------------------------------------------------------------ loop
+applyVis(); setView3D();
+(function loop() {
+  requestAnimationFrame(loop);
+  controls.update();
+  updatePins();
+  if (marker.visible) marker.quaternion.copy(cam.quaternion);
+  if (gpsRing && gpsRing.visible) { /* ring radius already in metres */ }
+  renderer.render(scene, cam);
+})();
+</script>
+</body>
+</html>
