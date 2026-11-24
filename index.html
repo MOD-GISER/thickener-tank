@@ -132,6 +132,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 // ------------------------------------------------------------------ clipping
+const sec = { active: false, mode: 'idle', A: null, B: null, depth: 8, flip: false, snapPts: [], line: null };
 const clipPlanes = [];                                   // active planes (section near/far, level)
 const secNear = new THREE.Plane(), secFar = new THREE.Plane(), lvlPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1);
 function refreshClip() {
@@ -196,7 +197,9 @@ model.tanks.forEach((t, ti) => {
 refreshClip();
 
 // ground grid (50 m) just under the lowest concrete
-const grid = new THREE.GridHelper(400, 80, 0x3a4350, 0x262c35); grid.position.set(35, -2.6, -10); scene.add(grid);
+const grid = new THREE.GridHelper(400, 80, 0x3a4350, 0x262c35);
+{ const g0 = tankGroups.reduce((p, g) => p.add(g.position), new THREE.Vector3()).multiplyScalar(1 / tankGroups.length); grid.position.set(Math.round(g0.x / 5) * 5, -2.6, Math.round(g0.z / 5) * 5); }
+scene.add(grid);
 
 // ------------------------------------------------------------------ side panel
 function sw(c) { return '#' + c.toString(16).padStart(6, '0'); }
@@ -346,7 +349,6 @@ $('bcopy').onclick = async () => {
 };
 
 // ------------------------------------------------------------------ section
-const sec = { active: false, mode: 'idle', A: null, B: null, depth: 8, flip: false, snapPts: [], line: null };
 const hint = t => { $('hint').style.display = t ? 'block' : 'none'; $('hint').textContent = t || ''; };
 function setSecButton() { $('bsec').classList.toggle('on', sec.active || sec.mode !== 'idle'); }
 function startSection() {
