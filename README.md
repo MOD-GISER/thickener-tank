@@ -1,10 +1,6 @@
-# Primary Sludge Thickener – 3D viewer (Alex West Survey Team)
+# Alex West Survey Team – Thickener Tanks viewer
 
-Static site (GitHub Pages): `index.html` + `model.json` + `utm.js`. No build step.
-
-* Coordinates: WGS84 / UTM 35N (EPSG:32635). Z = drawing level (F.G.L +1.00).
-* Click = E, N, Z. 2nd click = distance. Snap: corner / centre / midpoint / edge.
-* Section: click two points (plan or 3D) or choose a preset; click on the cut face for E,N,Z.
-* My location (GPS), Go to point (E,N), layers, per-tank toggles, cut at level Z.
-
-Publish: new public repo -> upload these files to the root -> Settings > Pages > Deploy from branch `main` / root.
+Static site (no build). Upload all files to a GitHub repo, enable Pages (main / root).
+Files: index.html, config.js, data.js, viewer.js, section.js
+Coordinates: WGS 84 / UTM 35N (EPSG:32635). Z = drawing level (F.G.L +1.00).
+To change tank names/colours/layers edit config.js; geometry and tank positions are in data.js.
