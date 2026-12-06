@@ -39,7 +39,7 @@ $('secui').innerHTML='<button id="secdraw" style="width:100%">Draw section: pick
  '<button id="secgo" style="width:100%;margin-top:6px">Create section</button>'+
  '<div class="small" style="margin:10px 0 2px">or a ready section through a tank</div>'+
  '<div class="gr"><select id="secT" style="flex:1;min-width:0;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px">'+D.georef.points.map((p,i)=>'<option value="'+i+'">'+p.name+'</option>').join('')+'</select>'+
- '<select id="secK" style="flex:2;min-width:0;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px"><option value="axis">Bridge axis</option><option value="cross">Cross (⟂ bridge)</option><option value="ew">East – West</option><option value="ns">North – South</option></select></div>'+
+ '<select id="secK" style="flex:2;min-width:0;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px"><option value="all">All 4 tanks (through centres)</option><option value="axis">Bridge axis</option><option value="cross">Cross (⟂ bridge)</option><option value="ew">East – West</option><option value="ns">North – South</option></select></div>'+
  '<button id="secgg" style="width:100%;margin-top:6px">Create tank section</button>'+
  '<div class="small" id="secmsg"></div>';
 const msg=t=>$('secmsg').textContent=t||'';
@@ -235,6 +235,7 @@ $('secdraw').onclick=toggleCapture;$('bsec').onclick=toggleCapture;
 $('secgo').onclick=()=>{const v=['sAE','sAN','sBE','sBN'].map(i=>parseFloat($(i).value));if(v.some(isNaN)){msg('Enter all four numbers (E, N for both points).');return;}
  stopCapture();openSection(V.en2loc(v[0],v[1]),V.en2loc(v[2],v[3]));};
 $('secgg').onclick=()=>{const t=D.georef.points[+$('secT').value],k=$('secK').value;stopCapture();
+ if(k==='all'){const P=D.georef.points,A=P[0],B=P[P.length-1],dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L;openSection([A.x-ux*20,A.y-uy*20],[B.x+ux*20,B.y+uy*20]);return;}
  const psi=rad(315+t.rot);let ang=psi;if(k==='cross')ang=psi+Math.PI/2;if(k==='ew')ang=0;if(k==='ns')ang=Math.PI/2;
  const L=17,dx=Math.cos(ang)*L,dy=Math.sin(ang)*L;openSection([t.x-dx,t.y-dy],[t.x+dx,t.y+dy]);};
 window.__sec={S,cutAll,openSection,recompute,redraw,fitView,size};
