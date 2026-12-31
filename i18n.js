@@ -98,7 +98,7 @@ var P=[
 ];
 // per-site additions (optional): window.TANK_I18N_EXTRA = {X:{}, NAMES:[[re,repl]], P:[[from,to]]} loaded before this file
 (function(){var E=window.TANK_I18N_EXTRA;if(!E)return;if(E.X)for(var k in E.X)X[k]=E.X[k];
- if(E.NAMES)E.NAMES.forEach(function(r){NAMES.unshift(r);});if(E.P)E.P.forEach(function(r){P.unshift(r);});})();
+ if(E.NAMES)E.NAMES.forEach(function(r){NAMES.unshift(r);});if(E.P)P.unshift.apply(P,E.P);})();
 var NAMES_G=NAMES.map(function(r){return [new RegExp(r[0].source.replace(/^\^/,'').replace(/\$$/,''),'g'),r[1]];});
 var UNIT=[[/(\d) m\/s/g,'$1 م/ث'],[/(\d) m(?![\w\/])/g,'$1 م'],[/(\d) cm(?!\w)/g,'$1 سم']];
 function tr(s){
